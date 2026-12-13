@@ -1,0 +1,45 @@
+name: FX signals
+
+on:
+  schedule:
+    # every 5 min, 05:00-16:55 UTC (07:00-18:55 SAST), Mon-Fri
+    - cron: "*/5 5-16 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "once = scan, status = post WAIT summary, test = test Discord message"
+        default: "once"
+        type: choice
+        options: [once, status, test]
+
+concurrency:
+  group: fx-signals
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # remembers cooldowns / news cache between runs (no commit spam)
+      - uses: actions/cache@v4
+        with:
+          path: state.json
+          key: fx-state-${{ github.run_id }}
+          restore-keys: fx-state-
+
+      - name: Run bot
+        run: python signal_bot.py --${{ github.event.inputs.mode || 'once' }}
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          ACCOUNT_BALANCE_ZAR: ${{ vars.ACCOUNT_BALANCE_ZAR || '350' }}
+          CONTRACT_SIZE: ${{ vars.CONTRACT_SIZE || '100000' }}
